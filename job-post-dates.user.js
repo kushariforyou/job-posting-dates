@@ -1,0 +1,346 @@
+// ==UserScript==
+// @name         Job Posting Dates
+// @namespace    https://github.com/kushariforyou
+// @version      1.4
+// @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
+// @match        *://*/*
+// @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
+// @grant        GM_registerMenuCommand
+// @grant        GM_setClipboard
+// @connect      boards-api.greenhouse.io
+// @connect      boards-api.eu.greenhouse.io
+// @connect      api.lever.co
+// @connect      api.eu.lever.co
+// @connect      api.ashbyhq.com
+// @connect      api.smartrecruiters.com
+// @homepageURL  https://github.com/kushariforyou/job-posting-dates
+// @supportURL   https://github.com/kushariforyou/job-posting-dates/issues
+// @downloadURL  https://raw.githubusercontent.com/kushariforyou/job-posting-dates/main/job-post-dates.user.js
+// @updateURL    https://raw.githubusercontent.com/kushariforyou/job-posting-dates/main/job-post-dates.user.js
+// @license      MIT
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  console.info('[Job dates] v1.4 loaded on', location.href);
+
+  const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  const DATE_KEY = /(date|posted|publish|created|updated|modified|expir|valid|closing|deadline|released|^start|^end)/i;
+  const SKIP_KEY = /birth/i;
+
+  // ---------- helpers ----------
+  function getJSON(url, opts = {}) {
+    return new Promise((resolve) => {
+      const sameOrigin = (() => { try { return new URL(url, location.href).origin === location.origin; } catch (e) { return false; } })();
+      if (sameOrigin || typeof GM_xmlhttpRequest === 'undefined') {
+        fetch(url, { credentials: 'include', headers: { Accept: 'application/json', ...(opts.headers || {}) } })
+          .then(r => (r.ok ? r.json() : null)).then(resolve).catch(() => resolve(null));
+        return;
+      }
+      GM_xmlhttpRequest({
+        method: 'GET', url, headers: { Accept: 'application/json' }, timeout: 15000,
+        onload: r => { try { resolve(r.status < 400 ? JSON.parse(r.responseText) : null); } catch (e) { resolve(null); } },
+        onerror: () => resolve(null), ontimeout: () => resolve(null),
+      });
+    });
+  }
+
+  function toDate(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number' || /^\d{12,13}$/.test(String(v))) return new Date(Number(v));          // epoch ms (Lever)
+    if (/^\d{9,10}$/.test(String(v))) return new Date(Number(v) * 1000);                               // epoch s
+    const s = String(v).trim();
+    if (!/\d{4}|\d{1,2}[\/.-]\d{1,2}|[A-Za-z]{3,9}\.? \d{1,2}/.test(s)) return null;
+    // Date-only values ("2026-08-17" or Phenom's "2026-09-30-07:00") are calendar days: keep the same day in your timezone.
+    const day = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[+-]\d{2}:\d{2}|Z)?$/);
+    if (day) { const d = new Date(+day[1], +day[2] - 1, +day[3]); d.dateOnly = true; return d; }
+    const mid = s.match(/^(\d{4})-(\d{2})-(\d{2})T00:00:00(?:\.0+)?(?:Z|[+-]00:?00)$/);   // midnight UTC = a date, not a time
+    if (mid) { const d = new Date(+mid[1], +mid[2] - 1, +mid[3]); d.dateOnly = true; return d; }
+    const d = new Date(s.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+    if (!isNaN(d) && !/\d{1,2}:\d{2}/.test(s)) d.dateOnly = true;                                  // "Dec 4, 2026" has no time
+    return isNaN(d) ? null : d;
+  }
+
+  function ago(d) {
+    const ref = d.dateOnly ? new Date(new Date().toDateString()) : new Date();   // whole calendar days for date-only values
+    const days = Math.round((ref - d) / 86400000);
+    if (days === 0) return 'today';
+    if (days < 0) return `in ${-days} day${days === -1 ? '' : 's'}`;
+    if (days < 60) return `${days} day${days === 1 ? '' : 's'} ago`;
+    return `${(days / 30.4).toFixed(1)} months ago`;
+  }
+
+  // Times are shown in YOUR timezone (whatever this computer is set to), with the zone written next to them.
+  const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local';
+  const tzShort = (d = new Date()) => (new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(d).find(p => p.type === 'timeZoneName') || {}).value || '';
+  const hasTime = d => !d.dateOnly;
+  const fmt = d => d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) +
+    (hasTime(d) ? ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) + ' ' + tzShort(d) : '');
+  const utc = d => d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+
+  // Friendly labels for the fields that matter most.
+  const LABELS = {
+    datePosted: 'Posted', first_published: 'First published', updated_at: 'Last updated', published_at: 'Published',
+    createdAt: 'Created', updatedAt: 'Updated', publishedAt: 'Published', publishedDate: 'Published',
+    validThrough: 'Closes', postedDate: 'Posted', dateCreated: 'Created', jobUpdatedDate: 'Updated',
+    recruitingStartDate: 'Recruiting approved', targetEndDate: 'Target close', targetHireDate: 'Target hire',
+    postedOn: 'Workday says', startDate: 'Posted', endDate: 'Posting ends', releasedDate: 'Released',
+    published: 'Published', created_at: 'Created', closeDate: 'Closes', expiryDate: 'Expires',
+  };
+
+  // Pull every date-looking field out of an object (one level deep, plus common nests).
+  function collect(obj, source, rows, prefix = '') {
+    if (!obj || typeof obj !== 'object') return;
+    for (const [k, v] of Object.entries(obj)) {
+      if (v && typeof v === 'object' && !Array.isArray(v) && prefix.split('.').length < 2) { collect(v, source, rows, prefix + k + '.'); continue; }
+      if (!DATE_KEY.test(k) || SKIP_KEY.test(k) || v == null || typeof v === 'object' || typeof v === 'boolean') continue;
+      const d = toDate(v);
+      const raw = String(v);
+      if (!d && !/ago|day|week|month|today|yesterday/i.test(raw)) continue;   // keep Workday's "Posted 30+ Days Ago"
+      rows.push({ source, field: LABELS[k] || (prefix + k), key: prefix + k, date: d, raw });
+    }
+  }
+
+  // ---------- ATS-specific sources ----------
+  let host, path, qs;   // refreshed on every run, because single-page sites change the URL without reloading
+  const S = [];
+
+  // Greenhouse (hosted board, or company site with ?gh_jid=)
+  S.push(async rows => {
+    let board, id;
+    let m = (host.endsWith('greenhouse.io') && path.match(/^\/(?:embed\/job_app.*)?([^/]+)\/jobs\/(\d+)/)) || null;
+    if (m) { board = m[1]; id = m[2]; }
+    if (!id && qs.get('token') && qs.get('for') && host.endsWith('greenhouse.io')) { board = qs.get('for'); id = qs.get('token'); }
+    if (!id && qs.get('gh_jid')) {
+      id = qs.get('gh_jid');
+      const src = [...document.querySelectorAll('iframe[src*="greenhouse"], script[src*="greenhouse"]')].map(e => e.src).join(' ');
+      board = (src.match(/[?&]for=([\w-]+)/) || [])[1];
+      if (!board) { await new Promise(r => setTimeout(r, 2500)); board = ([...document.querySelectorAll('iframe[src*="greenhouse"]')].map(e => e.src).join(' ').match(/[?&]for=([\w-]+)/) || [])[1]; }
+    }
+    if (!board || !id) return;
+    const eu = host.includes('.eu.') ? 'boards-api.eu.greenhouse.io' : 'boards-api.greenhouse.io';
+    const j = await getJSON(`https://${eu}/v1/boards/${board}/jobs/${id}`);
+    if (j) { rows.title = rows.title || j.title; collect({ first_published: j.first_published, updated_at: j.updated_at }, 'Greenhouse API', rows); }
+  });
+
+  // Lever
+  S.push(async rows => {
+    const m = host.match(/^jobs\.(eu\.)?lever\.co$/) && path.match(/^\/([^/]+)\/([0-9a-f-]{36})/);
+    if (!m) return;
+    const j = await getJSON(`https://api.${host.includes('.eu.') ? 'eu.' : ''}lever.co/v0/postings/${m[1]}/${m[2]}`);
+    if (j) { rows.title = rows.title || j.text; collect({ createdAt: j.createdAt, updatedAt: j.updatedAt }, 'Lever API', rows); }
+  });
+
+  // Ashby (job board API carries publish/update times)
+  S.push(async rows => {
+    const m = host === 'jobs.ashbyhq.com' && path.match(/^\/([^/]+)\/([0-9a-f-]{36})/);
+    if (!m) return;
+    const j = await getJSON(`https://api.ashbyhq.com/posting-api/job-board/${m[1]}`);
+    const job = j && (j.jobs || []).find(x => x.id === m[2] || (x.jobUrl || '').includes(m[2]));
+    if (job) { rows.title = rows.title || job.title; collect(job, 'Ashby API', rows); }
+  });
+
+  // Workday (CXS JSON behind every myworkdayjobs / myworkdaysite job page)
+  S.push(async rows => {
+    if (!/myworkday(jobs|site)\.com$/.test(host) || !/\/(job|details)\//.test(path)) return;
+    // Clicking a job in Workday's search list opens /details/<slug>; the data lives under /job/<slug>.
+    let segs = path.split('/').filter(Boolean).map(x => (x === 'details' ? 'job' : x));
+    let tenant;
+    if (host.endsWith('myworkdaysite.com')) {                         // /en-US/recruiting/{tenant}/{site}/job/...
+      const i = segs.indexOf('recruiting'); if (i < 0) return;
+      tenant = segs[i + 1]; segs = segs.slice(i + 2);
+    } else {                                                           // {tenant}.wdN.myworkdayjobs.com/en-US/{site}/job/...
+      tenant = host.split('.')[0];
+      if (/^[a-z]{2}-[A-Z]{2}$/.test(segs[0])) segs = segs.slice(1);
+    }
+    const j = await getJSON(`${location.origin}/wday/cxs/${tenant}/${segs.join('/')}`);
+    const info = j && j.jobPostingInfo;
+    if (info) { rows.title = rows.title || info.title; collect({ postedOn: info.postedOn, startDate: info.startDate, endDate: info.endDate }, 'Workday CXS', rows); }
+  });
+
+  // BambooHR
+  S.push(async rows => {
+    const m = host.endsWith('bamboohr.com') && path.match(/\/careers\/(\d+)/);
+    if (!m) return;
+    const j = await getJSON(`${location.origin}/careers/${m[1]}/detail`);
+    const jo = j && j.result && j.result.jobOpening;
+    if (jo) { rows.title = rows.title || jo.jobOpeningName; collect({ datePosted: jo.datePosted }, 'BambooHR API', rows); }
+  });
+
+  // SmartRecruiters
+  S.push(async rows => {
+    const m = /smartrecruiters\.com$/.test(host) && path.match(/^\/([^/]+)\/(\d{6,})/);
+    if (!m) return;
+    const j = await getJSON(`https://api.smartrecruiters.com/v1/companies/${m[1]}/postings/${m[2]}`);
+    if (j) { rows.title = rows.title || j.name; collect({ releasedDate: j.releasedDate, createdOn: j.createdOn, updatedOn: j.updatedOn }, 'SmartRecruiters API', rows); }
+  });
+
+  // Workable
+  S.push(async rows => {
+    const m = host === 'apply.workable.com' && path.match(/^\/([^/]+)\/j\/([A-Z0-9]+)/i);
+    if (!m) return;
+    const j = await getJSON(`${location.origin}/api/v2/accounts/${m[1]}/jobs/${m[2]}`);
+    if (j) { rows.title = rows.title || j.title; collect({ published: j.published, created_at: j.created_at, updated_at: j.updated_at }, 'Workable API', rows); }
+  });
+
+  // Phenom (Thales, Marriott, Siemens, banks...): data object built into the page
+  S.push(async rows => {
+    const job = W.phApp && W.phApp.ddo && W.phApp.ddo.jobDetail && W.phApp.ddo.jobDetail.data && W.phApp.ddo.jobDetail.data.job;
+    if (!job) return;
+    rows.title = rows.title || job.title;
+    const keep = ['postedDate', 'dateCreated', 'jobUpdatedDate', 'recruitingStartDate', 'targetHireDate', 'targetEndDate', 'closeDate'];
+    const o = {}; keep.forEach(k => { if (job[k] && job[k] !== 'undefined') o[k] = job[k]; });
+    collect(o, 'Phenom page data', rows);
+  });
+
+  // schema.org JobPosting (Ashby, iCIMS, Manatal/careers-page.com, Taleo, SuccessFactors, LinkedIn, Indeed...)
+  S.push(async rows => {
+    const walk = n => Array.isArray(n) ? n.flatMap(walk) : n && typeof n === 'object' ? [n, ...walk(n['@graph'] || [])] : [];
+    for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+      let j; try { j = JSON.parse(s.textContent); } catch (e) { continue; }
+      for (const n of walk(j)) {
+        if (!/JobPosting/i.test([].concat(n['@type'] || []).join())) continue;
+        rows.title = rows.title || n.title;
+        collect({ datePosted: n.datePosted, validThrough: n.validThrough }, 'Hidden job data (schema.org)', rows);
+      }
+    }
+  });
+
+  // Last resort: dates written on the page itself
+  S.push(async rows => {
+    const t = (document.body && document.body.innerText || '').slice(0, 60000);
+    const re = /(date posted|posted on|posting date|posted date|published on|date published|posted|closing date|apply by|application deadline)\s*[:\-]?\s*((?:[A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})|(?:\d{1,2} [A-Z][a-z]{2,8},? \d{4})|(?:\d{4}-\d{2}-\d{2})|(?:\d{1,2}\/\d{1,2}\/\d{2,4})|(?:\d+\+? (?:hours?|days?|weeks?|months?) ago)|today|yesterday)/gi;
+    const seen = new Set(); let m, n = 0;
+    while ((m = re.exec(t)) && n < 4) {
+      const key = (m[1] + m[2]).toLowerCase(); if (seen.has(key)) continue; seen.add(key); n++;
+      rows.push({ source: 'Page text', field: m[1].replace(/^\w/, c => c.toUpperCase()), key: m[1], date: toDate(m[2]), raw: m[2] });
+    }
+  });
+
+  // ---------- run + render ----------
+  async function run() {
+    host = location.hostname; path = location.pathname; qs = new URLSearchParams(location.search);
+    const rows = [];
+    await Promise.all(S.map(f => f(rows).catch(() => {})));
+    // de-duplicate identical values from different sources (keep the first, which is the most authoritative)
+    const rank = src => src === 'Page text' ? 3 : /schema/.test(src) ? 2 : 1;
+    rows.sort((a, b) => rank(a.source) - rank(b.source));
+    const out = [], seen = new Set();
+    for (const r of rows) {
+      const k = r.field + '|' + (r.date ? r.date.toDateString() : r.raw);
+      if (seen.has(k)) continue; seen.add(k); out.push(r);
+    }
+    console.info('[Job dates] checked', location.href, '->', out.length, 'date(s)');
+    const apiFound = out.some(r => r.source !== 'Page text');
+    if (!apiFound && !(out.length && /job|career|position|vacanc/i.test(location.href + document.title))) return remove();
+    render(out, rows.title);
+  }
+
+  function remove() { document.getElementById('kushari-jobdates')?.remove(); }
+
+  // The box lives in a Shadow DOM so the job site's own CSS can't reach in and scramble it.
+  const CSS = `
+    :host { all: initial; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; }
+    .box { position: fixed; left: 18px; bottom: 18px; z-index: 2147483647; width: 340px; max-height: 60vh; overflow: auto;
+           background: #fff; color: #1a1a1a; border: 1px solid #1F3864; border-radius: 10px;
+           box-shadow: 0 4px 16px rgba(0,0,0,.25); font-size: 12px; line-height: 1.45; display: block; }
+    .head { display: flex; align-items: center; gap: 8px; background: #1F3864; color: #fff; padding: 7px 10px; cursor: pointer;
+            font-weight: 700; font-size: 12px; position: sticky; top: 0; }
+    .title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btns { flex: 0 0 auto; display: flex; gap: 10px; }
+    .btns span { cursor: pointer; opacity: .85; }
+    .btns span:hover { opacity: 1; }
+    .body { display: block; padding: 6px 10px 8px; }
+    .body.hidden, .foot.hidden { display: none; }
+    .src { display: block; color: #2E5496; font-weight: 700; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em;
+           margin: 8px 0 2px; }
+    .src:first-child { margin-top: 0; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 3px 0; border-bottom: 1px dotted #ddd; }
+    .row:last-child { border-bottom: 0; }
+    .k { flex: 0 0 auto; color: #404040; }
+    .v { flex: 1 1 auto; text-align: right; }
+    .v b { font-weight: 700; color: #1a1a1a; }
+    .ago { color: #666; white-space: nowrap; }
+    .empty { color: #666; }
+    .btns .copy { font-weight: 600; font-size: 11px; border: 1px solid rgba(255,255,255,.6); border-radius: 4px; padding: 0 5px; }
+    .foot { display: block; padding: 5px 10px 7px; border-top: 1px solid #e5e5e5; color: #666; font-size: 10.5px; }
+  `;
+  
+  // Build elements without innerHTML (some sites block it) and keep everything inside a Shadow DOM.
+  function el(tag, cls, text, attrs) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    if (attrs) for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    return e;
+  }
+
+  function render(rows, title) {
+    remove();
+    if (window.top !== window && !rows.some(r => r.source !== 'Page text')) return; // inside iframes, only show solid data
+    const host = el('div', null, null, { id: 'kushari-jobdates' });
+    // Belt and braces: keep the host itself visible even if the page restyles divs.
+    host.style.setProperty('all', 'initial', 'important');
+    host.style.setProperty('position', 'fixed', 'important');
+    host.style.setProperty('left', '18px', 'important');
+    host.style.setProperty('bottom', '18px', 'important');
+    host.style.setProperty('z-index', '2147483647', 'important');
+    host.style.setProperty('display', 'block', 'important');
+    const root = host.attachShadow({ mode: 'open' });
+    try {
+      const sheet = new CSSStyleSheet(); sheet.replaceSync(CSS.replace('position: fixed; left: 18px; bottom: 18px;', 'position: relative;'));
+      root.adoptedStyleSheets = [sheet];
+    } catch (e) {
+      root.appendChild(el('style', null, CSS.replace('position: fixed; left: 18px; bottom: 18px;', 'position: relative;')));
+    }
+    const box = el('div', 'box');
+    const head = el('div', 'head');
+    head.appendChild(el('span', 'title', '📅 Job dates' + (title ? ' · ' + title : '')));
+    const btns = el('span', 'btns');
+    const bCopy = el('span', 'copy', 'Copy', { title: 'Copy these dates and the link' }), bMin = el('span', null, '–', { title: 'Minimise' }), bX = el('span', null, '✕', { title: 'Close' });
+    btns.append(bCopy, bMin, bX); head.appendChild(btns);
+    const body = el('div', 'body');
+    if (!rows.length) body.appendChild(el('div', 'empty', 'No date data found on this page.'));
+    let lastSrc = '';
+    for (const r of rows) {
+      if (r.source !== lastSrc) { body.appendChild(el('div', 'src', r.source)); lastSrc = r.source; }
+      const row = el('div', 'row', null, { title: r.key + ' = ' + r.raw + (r.date && hasTime(r.date) ? '  (' + utc(r.date) + ')' : '') });
+      row.appendChild(el('span', 'k', r.field));
+      const v = el('span', 'v');
+      v.appendChild(el('b', null, r.date ? fmt(r.date) : r.raw));
+      if (r.date) { v.appendChild(document.createTextNode(' ')); v.appendChild(el('span', 'ago', '(' + ago(r.date) + ')')); }
+      row.appendChild(v); body.appendChild(row);
+    }
+    const anyTime = rows.some(r => r.date && hasTime(r.date));
+    const foot = el('div', 'foot', anyTime
+      ? `Times in your timezone: ${TZ} (${tzShort()}). Dates without a time are as the employer listed them. Hover a row for UTC.`
+      : `Dates are as the employer listed them (no time given). Your timezone: ${TZ} (${tzShort()}).`);
+    box.append(head, body, foot); root.appendChild(box);
+    bX.addEventListener('click', e => { e.stopPropagation(); remove(); });
+    bCopy.addEventListener('click', e => {
+      e.stopPropagation();
+      const txt = (title ? title + '\n' : '') + location.href + '\n' + rows.map(r => `${r.field}: ${r.date ? fmt(r.date) + ' (' + ago(r.date) + ')' : r.raw}  [${r.source}]`).join('\n');
+      const done = ok => { bCopy.textContent = ok ? 'Copied ✓' : 'Copy failed'; setTimeout(() => (bCopy.textContent = 'Copy'), 1500); };
+      try {
+        if (typeof GM_setClipboard === 'function') { GM_setClipboard(txt, 'text'); done(true); }
+        else navigator.clipboard.writeText(txt).then(() => done(true), () => done(false));
+      } catch (e) { done(false); }
+    });
+    const toggle = () => { body.classList.toggle('hidden'); foot.classList.toggle('hidden'); };
+    bMin.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+    head.addEventListener('click', toggle);
+    (document.body || document.documentElement).appendChild(host);
+    console.info('[Job dates] shown', rows.length, 'date(s)');
+  }
+
+  // Single-page apps (Ashby, Workday, Phenom) change URL without reloading: re-check when it changes.
+  let last = '';
+  const safeRun = () => run().catch(e => console.error('[Job dates] error', e));
+  function tick() { if (location.href !== last) { last = location.href; setTimeout(safeRun, 1200); } }
+  // Tampermonkey menu > "Show job dates" forces a re-check on any page.
+  if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Show job dates', safeRun);
+  setInterval(tick, 1000); tick();
+})();

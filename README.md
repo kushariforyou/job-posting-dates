@@ -1,0 +1,55 @@
+# Job Posting Dates
+
+"Posted 30+ days ago" or no date at all isn't much help when you're deciding whether a job is still worth applying to. Most applicant tracking systems (ATS) know the exact date a job was published, edited and set to close. They just don't show it.
+
+This userscript reads that data and shows it in a small box at the bottom-left of the job page.
+
+## What it reads
+
+| System | Source | What you see |
+|---|---|---|
+| Greenhouse (also company sites with `?gh_jid=` in the link) | Public job board API | First published, last updated |
+| Lever | Public postings API | Created |
+| Ashby | Public job board API | Published (with exact time) |
+| Workday | The JSON behind every job page | Posted, posting ends, Workday's "Posted X days ago" |
+| Phenom (many large employers) | Data built into the page | Posted, created, updated, recruiting approved, target hire, target close |
+| BambooHR, SmartRecruiters, Workable | Their public APIs | Posted, released, created, updated |
+| Any other site (iCIMS, Manatal, Taleo, SuccessFactors, LinkedIn…) | schema.org `JobPosting` data most job pages provide for Google | Posted, closes |
+| Anything else | Text on the page like "Date posted", "Apply by", "Closing date" | Whatever it finds |
+
+## Install
+
+1. Install [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Brave, Edge, Firefox, Safari).
+2. Click **[Install job-post-dates.user.js](https://raw.githubusercontent.com/kushariforyou/job-posting-dates/main/job-post-dates.user.js)**. Tampermonkey opens and offers to install it, and will offer updates when this repo changes.
+3. The first time it fetches from Greenhouse, Lever, Ashby or SmartRecruiters, Tampermonkey asks permission to connect. Choose **Always allow domain**.
+
+## Use
+
+Open any job posting. If the page has date data, the **📅 Job dates** box appears at the bottom-left.
+
+- Each date shows how long ago it was, e.g. "(3.5 months ago)".
+- Times are shown in **your** timezone with the zone written next to them (e.g. "01:24 AM GMT+2"). Date-only values are shown as the employer listed them. Hover a row to see the raw value and UTC.
+- **Copy** copies the job title, link and all dates.
+- **–** minimises the box, **✕** closes it.
+- Tampermonkey menu → **Show job dates** forces a check on any page.
+
+## Reading the dates
+
+- A job open for months, or refreshed recently, is often unfilled and the team is motivated: a good time to apply and message the hiring manager.
+- Phenom's **target hire** date passing long ago usually means the role is overdue.
+- A big gap between first published and last updated often means a repost.
+
+## Privacy
+
+The script only reads job pages you open and the employer's own public job data. It sends nothing about you anywhere and stores nothing.
+
+## Limits
+
+- Oracle Recruiting Cloud and some custom career sites keep dates where the script can't see them.
+- The page-text fallback can occasionally pick up a date that isn't the posting date. It's labelled **Page text** so you can tell.
+
+Found a site it misses? Open an issue with the link.
+
+## License
+
+MIT
