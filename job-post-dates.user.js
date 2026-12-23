@@ -238,7 +238,7 @@
     render(out, rows.title);
   }
 
-  function remove() { document.getElementById('kushari-jobdates')?.remove(); }
+  function remove() { document.getElementById('job-post-dates-box')?.remove(); }
 
   // The box lives in a Shadow DOM so the job site's own CSS can't reach in and scramble it.
   const CSS = `
@@ -281,7 +281,7 @@
   function render(rows, title) {
     remove();
     if (window.top !== window && !rows.some(r => r.source !== 'Page text')) return; // inside iframes, only show solid data
-    const host = el('div', null, null, { id: 'kushari-jobdates' });
+    const host = el('div', null, null, { id: 'job-post-dates-box' });
     // Belt and braces: keep the host itself visible even if the page restyles divs.
     host.style.setProperty('all', 'initial', 'important');
     host.style.setProperty('position', 'fixed', 'important');
