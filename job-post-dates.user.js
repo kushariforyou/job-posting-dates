@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.4
+// @version      1.5
 // @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @grant        GM_xmlhttpRequest
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.4 loaded on', location.href);
+  console.info('[Job dates] v1.5 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   const DATE_KEY = /(date|posted|publish|created|updated|modified|expir|valid|closing|deadline|released|^start|^end)/i;
@@ -234,7 +234,10 @@
     }
     console.info('[Job dates] checked', location.href, '->', out.length, 'date(s)');
     const apiFound = out.some(r => r.source !== 'Page text');
-    if (!apiFound && !(out.length && /job|career|position|vacanc/i.test(location.href + document.title))) return remove();
+    // Dates read only from page text are shown only on pages that look like a real posting: a job-ish address
+    // AND an "Apply" button or link. Stops false hits on articles, READMEs and search results.
+    const hasApply = [...document.querySelectorAll('a, button, input[type="submit"]')].some(e => /^\s*(apply|apply now|apply for this job|easy apply|submit application)\s*$/i.test(e.textContent || e.value || ''));
+    if (!apiFound && !(out.length && hasApply && /job|career|position|vacanc|opening/i.test(location.href + document.title))) return remove();
     render(out, rows.title);
   }
 
