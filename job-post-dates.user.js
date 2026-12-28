@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.5
-// @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
+// @version      1.6
+// @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, UKG/UltiPro, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
@@ -24,7 +24,7 @@
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.5 loaded on', location.href);
+  console.info('[Job dates] v1.6 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   const DATE_KEY = /(date|posted|publish|created|updated|modified|expir|valid|closing|deadline|released|^start|^end)/i;
@@ -88,6 +88,7 @@
     recruitingStartDate: 'Recruiting approved', targetEndDate: 'Target close', targetHireDate: 'Target hire',
     postedOn: 'Workday says', startDate: 'Posted', endDate: 'Posting ends', releasedDate: 'Released',
     published: 'Published', created_at: 'Created', closeDate: 'Closes', expiryDate: 'Expires',
+    PostedDate: 'Posted', UpdatedDate: 'Last updated',
   };
 
   // Pull every date-looking field out of an object (one level deep, plus common nests).
@@ -193,6 +194,17 @@
     const keep = ['postedDate', 'dateCreated', 'jobUpdatedDate', 'recruitingStartDate', 'targetHireDate', 'targetEndDate', 'closeDate'];
     const o = {}; keep.forEach(k => { if (job[k] && job[k] !== 'undefined') o[k] = job[k]; });
     collect(o, 'Phenom page data', rows);
+  });
+
+  // UKG Pro / UltiPro Recruiting (recruiting.ultipro.com / .ca): job data is written into an inline script
+  S.push(async rows => {
+    if (!/(^|\.)ultipro\.(com|ca)$/i.test(host) || !/OpportunityDetail/i.test(path)) return;
+    const txt = [...document.scripts].map(x => x.textContent).filter(t => /PostedDate/.test(t)).join('\n');
+    if (!txt) return;
+    const grab = k => (txt.match(new RegExp('"' + k + '"\\s*:\\s*"([^"]+)"')) || [])[1];
+    rows.title = rows.title || grab('Title');
+    const o = {}; ['PostedDate', 'UpdatedDate'].forEach(k => { const v = grab(k); if (v) o[k] = v; });
+    collect(o, 'UltiPro page data', rows);
   });
 
   // schema.org JobPosting (Ashby, iCIMS, Manatal/careers-page.com, Taleo, SuccessFactors, LinkedIn, Indeed...)
