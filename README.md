@@ -15,7 +15,7 @@ This userscript reads that data and shows it in a small box at the bottom-left o
 | Phenom (many large employers) | Data built into the page | Posted, created, updated, recruiting approved, target hire, target close |
 | UKG Pro / UltiPro Recruiting | Data built into the page | Posted, last updated (exact time) |
 | BambooHR, SmartRecruiters, Workable | Their public APIs | Posted, released, created, updated |
-| Any other site (iCIMS, Manatal, Taleo, SuccessFactors, LinkedIn…) | schema.org `JobPosting` data most job pages provide for Google | Posted, closes |
+| Any other site (iCIMS, Manatal, Taleo, SuccessFactors…) | schema.org `JobPosting` data most job pages provide for Google | Posted, closes |
 | Anything else | Text on the page like "Date posted", "Apply by", "Closing date" | Whatever it finds |
 
 ## Install
@@ -46,12 +46,16 @@ The script only reads job pages you open and the employer's own public job data.
 
 ## Limits
 
+- Doesn't run on LinkedIn, which shows the posting age itself.
 - Oracle Recruiting Cloud and some custom career sites keep dates where the script can't see them.
 - The page-text fallback can occasionally pick up a date that isn't the posting date. It's labelled **Page text** so you can tell.
 
 Found a site it misses? Open an issue with the link.
 
 ## Changelog
+
+**1.7**
+- Turned off on LinkedIn. LinkedIn already shows when a job was posted, and its job lists load many jobs at once, which filled the box with dates from other postings.
 
 **1.6**
 - Added UKG Pro / UltiPro Recruiting (`recruiting.ultipro.com` and `.ca`): posted and last-updated dates with exact times.
