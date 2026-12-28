@@ -13,6 +13,7 @@ This userscript reads that data and shows it in a small box at the bottom-left o
 | Ashby | Public job board API | Published (with exact time) |
 | Workday | The JSON behind every job page | Posted, posting ends, Workday's "Posted X days ago" |
 | Phenom (many large employers) | Data built into the page | Posted, created, updated, recruiting approved, target hire, target close |
+| UKG Pro / UltiPro Recruiting | Data built into the page | Posted, last updated (exact time) |
 | BambooHR, SmartRecruiters, Workable | Their public APIs | Posted, released, created, updated |
 | Any other site (iCIMS, Manatal, Taleo, SuccessFactors, LinkedIn…) | schema.org `JobPosting` data most job pages provide for Google | Posted, closes |
 | Anything else | Text on the page like "Date posted", "Apply by", "Closing date" | Whatever it finds |
@@ -49,6 +50,15 @@ The script only reads job pages you open and the employer's own public job data.
 - The page-text fallback can occasionally pick up a date that isn't the posting date. It's labelled **Page text** so you can tell.
 
 Found a site it misses? Open an issue with the link.
+
+## Changelog
+
+**1.6**
+- Added UKG Pro / UltiPro Recruiting (`recruiting.ultipro.com` and `.ca`): posted and last-updated dates with exact times.
+
+**1.5**
+- Timezones shown next to every time, Copy button, and the box built so page styles can't break it.
+- Page-text dates only shown on real job postings (pages with an Apply button).
 
 ## License
 
