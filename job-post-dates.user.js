@@ -1,9 +1,11 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.6
+// @version      1.7
 // @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, UKG/UltiPro, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
+// @exclude      *://*.linkedin.com/*
+// @exclude      *://linkedin.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // @grant        GM_registerMenuCommand
@@ -24,7 +26,7 @@
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.6 loaded on', location.href);
+  console.info('[Job dates] v1.7 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   const DATE_KEY = /(date|posted|publish|created|updated|modified|expir|valid|closing|deadline|released|^start|^end)/i;
@@ -207,7 +209,7 @@
     collect(o, 'UltiPro page data', rows);
   });
 
-  // schema.org JobPosting (Ashby, iCIMS, Manatal/careers-page.com, Taleo, SuccessFactors, LinkedIn, Indeed...)
+  // schema.org JobPosting (Ashby, iCIMS, Manatal/careers-page.com, Taleo, SuccessFactors, Indeed...)
   S.push(async rows => {
     const walk = n => Array.isArray(n) ? n.flatMap(walk) : n && typeof n === 'object' ? [n, ...walk(n['@graph'] || [])] : [];
     for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
