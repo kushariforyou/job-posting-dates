@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.8
-// @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, UKG/UltiPro, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
+// @version      1.9
+// @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, Eightfold, UKG/UltiPro, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @exclude      *://*.linkedin.com/*
 // @exclude      *://linkedin.com/*
@@ -26,7 +26,7 @@
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.8 loaded on', location.href);
+  console.info('[Job dates] v1.9 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   const DATE_KEY = /(date|posted|publish|created|updated|modified|expir|valid|closing|deadline|released|^start|^end)/i;
@@ -204,8 +204,31 @@
       ? (ATS[key] || raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase()) : '';
     const src = 'Phenom page data';
     collect(pick(['postedDate', 'dateCreated', 'jobUpdatedDate']), src, rows);
+    rows.push({ source: src, field: 'Careers site', key: 'platform', date: null, raw: 'Phenom' });
     if (behind) rows.push({ source: src, field: 'ATS', key: 'ats', date: null, raw: behind });   // shown right under Updated
     collect(pick(['recruitingStartDate', 'targetHireDate', 'targetEndDate', 'closeDate']), src, rows);
+  });
+
+  // Eightfold careers sites (Netflix, AmEx, Vodafone...): the site's own job API has created/updated times
+  S.push(async rows => {
+    const isEF = /(^|\.)eightfold\.ai$/i.test(host) || /eightfold/i.test(document.documentElement.innerHTML.slice(0, 400000));
+    if (!isEF) return;
+    const pid = (path.match(/\/careers\/job\/(\d+)/) || [])[1] || qs.get('pid');
+    if (!pid || !/^\d+$/.test(pid)) return;
+    const r = await fetch(`/api/apply/v2/jobs/${pid}`, { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const j = await r.json();
+    rows.title = rows.title || j.posting_name || j.name;
+    // Epoch seconds; exactly midnight UTC means a date, not a time.
+    const day = t => { if (!t) return null; const iso = new Date(t * 1000).toISOString(); return /T00:00:00/.test(iso) ? iso.slice(0, 10) : t; };
+    const src = 'Eightfold job data';
+    collect({ createdAt: day(j.t_create), updatedAt: day(j.t_update) }, src, rows);
+    rows.push({ source: src, field: 'Careers site', key: 'platform', date: null, raw: 'Eightfold' });
+    if (j.ats_job_id) {
+      const id = String(j.ats_job_id);
+      if (/^JR[-_]?\d+$/i.test(id)) rows.push({ source: src, field: 'ATS', key: 'ats', date: null, raw: 'Workday (likely, from the req ID)' });
+      rows.push({ source: src, field: 'ATS req ID', key: 'ats_job_id', date: null, raw: id });
+    }
   });
 
   // UKG Pro / UltiPro Recruiting (recruiting.ultipro.com / .ca): job data is written into an inline script
@@ -243,6 +266,35 @@
     }
   });
 
+  // ---------- which ATS is this? ----------
+  const SOURCE_ATS = { 'Greenhouse API': 'Greenhouse', 'Lever API': 'Lever', 'Ashby API': 'Ashby', 'Workday CXS': 'Workday',
+    'BambooHR API': 'BambooHR', 'SmartRecruiters API': 'SmartRecruiters', 'Workable API': 'Workable', 'UltiPro page data': 'UKG Pro (UltiPro)' };
+  // For pages read from schema.org data or page text: recognise the system from the address, then the page's code.
+  function detectATS() {
+    const h = location.hostname, html = document.documentElement.innerHTML.slice(0, 600000);
+    const byHost = [
+      [/icims\.com$/, 'iCIMS'], [/taleo\.net$/, 'Taleo'], [/oraclecloud\.com$/, 'Oracle Recruiting Cloud'],
+      [/successfactors\.(com|eu)$|sapsf\./, 'SuccessFactors'], [/myworkday(jobs|site)\.com$/, 'Workday'],
+      [/greenhouse\.io$/, 'Greenhouse'], [/lever\.co$/, 'Lever'], [/ashbyhq\.com$/, 'Ashby'], [/avature\.net$/, 'Avature'],
+      [/jobvite\.com$/, 'Jobvite'], [/smartrecruiters\.com$/, 'SmartRecruiters'], [/workable\.com$/, 'Workable'],
+      [/bamboohr\.com$/, 'BambooHR'], [/ultipro\.(com|ca)$|ukg\.net$/, 'UKG Pro (UltiPro)'], [/teamtailor\.com$/, 'Teamtailor'],
+      [/recruitee\.com$/, 'Recruitee'], [/personio\.(de|com)$/, 'Personio'], [/breezy\.hr$/, 'Breezy HR'],
+      [/applytojob\.com$|jazzhr\.com$/, 'JazzHR'], [/pinpointhq\.com$/, 'Pinpoint'], [/trakstar\.com$/, 'Trakstar Hire'],
+      [/paylocity\.com$/, 'Paylocity'], [/dayforcehcm\.com$/, 'Dayforce'], [/adp\.com$/, 'ADP'], [/rippling\.com$/, 'Rippling'],
+      [/clearcompany\.com$/, 'ClearCompany'], [/careers-page\.com$/, 'Manatal'], [/eightfold\.ai$/, 'Eightfold'],
+      [/brassring\.com$/, 'BrassRing'], [/csod\.com$/, 'Cornerstone'], [/hirebridge\.com$/, 'Hirebridge'],
+    ];
+    for (const [re, name] of byHost) if (re.test(h)) return name;
+    const byCode = [
+      [/jobs2web|rmkcdn|successfactors/i, 'SuccessFactors'], [/phenompeople|cdn\.phenom/i, 'Phenom'], [/eightfold/i, 'Eightfold'],
+      [/icims\.com/i, 'iCIMS'], [/taleo\.net/i, 'Taleo'], [/avature/i, 'Avature'], [/tbcdn\.talentbrew|radancy/i, 'Radancy (TalentBrew)'],
+      [/jobvite/i, 'Jobvite'], [/teamtailor/i, 'Teamtailor'], [/myworkdayjobs\.com/i, 'Workday'], [/greenhouse\.io/i, 'Greenhouse'],
+      [/jobs\.lever\.co/i, 'Lever'], [/ashbyhq\.com/i, 'Ashby'], [/smartrecruiters/i, 'SmartRecruiters'],
+    ];
+    for (const [re, name] of byCode) if (re.test(html)) return name;
+    return '';
+  }
+
   // ---------- run + render ----------
   async function run() {
     host = location.hostname; path = location.pathname; qs = new URLSearchParams(location.search);
@@ -255,6 +307,14 @@
     for (const r of rows) {
       const k = r.field + '|' + (r.date ? r.date.toDateString() : r.raw);
       if (seen.has(k)) continue; seen.add(k); out.push(r);
+    }
+    // Name the ATS for every source that doesn't already say it (Phenom and Eightfold add their own lines).
+    if (out.length && !out.some(r => r.field === 'ATS' || r.field === 'Careers site')) {
+      const name = SOURCE_ATS[out[0].source] || detectATS();
+      if (name) {
+        let i = 0; while (i < out.length && out[i].source === out[0].source) i++;
+        out.splice(i, 0, { source: out[0].source, field: 'ATS', key: 'ats', date: null, raw: name });
+      }
     }
     console.info('[Job dates] checked', location.href, '->', out.length, 'date(s)');
     const apiFound = out.some(r => r.source !== 'Page text');
