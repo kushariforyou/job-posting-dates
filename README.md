@@ -13,10 +13,13 @@ This userscript reads that data and shows it in a small box at the bottom-left o
 | Ashby | Public job board API | Published (with exact time) |
 | Workday | The JSON behind every job page | Posted, posting ends, Workday's "Posted X days ago" |
 | Phenom (many large employers) | Data built into the page | Posted, created, updated, recruiting approved, target hire, target close |
+| Eightfold (Netflix and other large employers) | The site's own job API | Created, updated, the ATS req ID |
 | UKG Pro / UltiPro Recruiting | Data built into the page | Posted, last updated (exact time) |
 | BambooHR, SmartRecruiters, Workable | Their public APIs | Posted, released, created, updated |
 | Any other site (iCIMS, Manatal, Taleo, SuccessFactors…) | schema.org `JobPosting` data most job pages provide for Google | Posted, closes |
 | Anything else | Text on the page like "Date posted", "Apply by", "Closing date" | Whatever it finds |
+
+The box also names the **ATS** whenever it can tell, under the dates. Some big employers put a careers site such as Phenom or Eightfold in front of their real ATS; for those you get a **Careers site** line and an **ATS** line (for example Phenom on SuccessFactors). Your application, account and emails come from the ATS.
 
 ## Install
 
@@ -53,6 +56,10 @@ The script only reads job pages you open and the employer's own public job data.
 Found a site it misses? Open an issue with the link.
 
 ## Changelog
+
+**1.9**
+- Added Eightfold careers sites (created and updated dates, and the ATS req ID).
+- An **ATS** line now shows for every system the box recognises, from its data, the site's address or the page's code. Careers-site front ends (Phenom, Eightfold) also get a **Careers site** line.
 
 **1.8**
 - Phenom career sites now also show the ATS behind them when the page says, as an **ATS** line under Updated (for example "ATS: SuccessFactors"). Phenom is the careers website; that ATS is where your application goes and what sends the emails.
