@@ -54,6 +54,9 @@ Found a site it misses? Open an issue with the link.
 
 ## Changelog
 
+**1.8**
+- Phenom career sites now also show the ATS behind them when the page says, as an **ATS** line under Updated (for example "ATS: SuccessFactors"). Phenom is the careers website; that ATS is where your application goes and what sends the emails.
+
 **1.7**
 - Turned off on LinkedIn. LinkedIn already shows when a job was posted, and its job lists load many jobs at once, which filled the box with dates from other postings.
 
