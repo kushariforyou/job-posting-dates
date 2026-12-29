@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.7
+// @version      1.8
 // @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, UKG/UltiPro, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @exclude      *://*.linkedin.com/*
@@ -26,7 +26,7 @@
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.7 loaded on', location.href);
+  console.info('[Job dates] v1.8 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   const DATE_KEY = /(date|posted|publish|created|updated|modified|expir|valid|closing|deadline|released|^start|^end)/i;
@@ -193,9 +193,19 @@
     const job = W.phApp && W.phApp.ddo && W.phApp.ddo.jobDetail && W.phApp.ddo.jobDetail.data && W.phApp.ddo.jobDetail.data.job;
     if (!job) return;
     rows.title = rows.title || job.title;
-    const keep = ['postedDate', 'dateCreated', 'jobUpdatedDate', 'recruitingStartDate', 'targetHireDate', 'targetEndDate', 'closeDate'];
-    const o = {}; keep.forEach(k => { if (job[k] && job[k] !== 'undefined') o[k] = job[k]; });
-    collect(o, 'Phenom page data', rows);
+    const pick = keys => { const o = {}; keys.forEach(k => { if (job[k] && job[k] !== 'undefined') o[k] = job[k]; }); return o; };
+    // Phenom is the careers site; the ATS behind it (where applications go) is in job.ats.
+    const ATS = { SUCCESSFACTOR: 'SuccessFactors', SUCCESSFACTORS: 'SuccessFactors', WORKDAY: 'Workday', TALEO: 'Taleo',
+      ORACLE: 'Oracle', ICIMS: 'iCIMS', BRASSRING: 'BrassRing', KENEXA: 'BrassRing', SMARTRECRUITERS: 'SmartRecruiters',
+      GREENHOUSE: 'Greenhouse', LEVER: 'Lever', AVATURE: 'Avature', CORNERSTONE: 'Cornerstone' };
+    const raw = String(job.ats || job.atsName || '').trim();
+    const key = raw.toUpperCase().replace(/[^A-Z]/g, '');
+    const behind = raw && !/^(undefined|null|phenom)$/i.test(raw)
+      ? (ATS[key] || raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase()) : '';
+    const src = 'Phenom page data';
+    collect(pick(['postedDate', 'dateCreated', 'jobUpdatedDate']), src, rows);
+    if (behind) rows.push({ source: src, field: 'ATS', key: 'ats', date: null, raw: behind });   // shown right under Updated
+    collect(pick(['recruitingStartDate', 'targetHireDate', 'targetEndDate', 'closeDate']), src, rows);
   });
 
   // UKG Pro / UltiPro Recruiting (recruiting.ultipro.com / .ca): job data is written into an inline script
