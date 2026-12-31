@@ -15,7 +15,7 @@ This userscript reads that data and shows it in a small box at the bottom-left o
 | Phenom (many large employers) | Data built into the page | Posted, created, updated, recruiting approved, target hire, target close |
 | Eightfold (Netflix and other large employers) | The site's own job API | Created, updated, the ATS req ID |
 | UKG Pro / UltiPro Recruiting (incl. company boards on rec.pro.ukg.net) | Data built into the page | Posted, last updated (exact time), req ID |
-| Quarksup (candidate.quarksup.net) | Job data the page loads | Published / created / updated, reference |
+| Quarksup (candidate.quarksup.net) | Job data the page loads | Published, job start date, job end date (if set) |
 | Gem (jobs.gem.com) | Public job board API | First published, last updated, created, req ID |
 | BambooHR, SmartRecruiters, Workable | Their public APIs | Posted, released, created, updated |
 | Any other site (iCIMS, Manatal, Taleo, SuccessFactors…) | schema.org `JobPosting` data most job pages provide for Google | Posted, closes |
@@ -58,6 +58,9 @@ The script only reads job pages you open and the employer's own public job data.
 Found a site it misses? Open an issue with the link.
 
 ## Changelog
+
+**1.16**
+- Quarksup: clear labels (Published, Job start date, Job end date) and shown as calendar days instead of 1:00 AM times.
 
 **1.15**
 - Quarksup: wait for the job listings (they arrive after the site's settings) instead of giving up after the first response.
