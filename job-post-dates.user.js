@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.12
+// @version      1.13
 // @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, Eightfold, UKG/UltiPro, Quarksup, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @exclude      *://*.linkedin.com/*
@@ -27,12 +27,12 @@
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.12 loaded on', location.href);
+  console.info('[Job dates] v1.13 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 
   // Quarksup (candidate.quarksup.net) loads its job data with a signed request we can't repeat,
-  // so we keep a copy of its job-listings responses as the page receives them. This is why the
+  // so we keep a copy of its job-listings responses (fetch or XHR) as the page receives them. This is why the
   // script starts at document-start; everything else waits for the page to load as before.
   const QUARKS = [];
   if (/(^|\.)quarksup\.net$/i.test(location.hostname) && typeof W.fetch === 'function') {
@@ -45,6 +45,21 @@
       } catch (e) {}
       return p;
     };
+    // ...and the same for XMLHttpRequest, which the page uses on most loads.
+    const XP = W.XMLHttpRequest && W.XMLHttpRequest.prototype;
+    if (XP) {
+      const open = XP.open;
+      XP.open = function (method, url) {
+        try {
+          if (/\/recruitment\/public\/job-listings/i.test(String(url))) {
+            this.addEventListener('load', function () {
+              try { const t = this.responseType === 'json' ? this.response : JSON.parse(this.responseText); if (t) QUARKS.push(t); } catch (e) {}
+            });
+          }
+        } catch (e) {}
+        return open.apply(this, arguments);
+      };
+    }
   }
   const DATE_KEY = /(date|posted|publish|created|updated|modified|expir|valid|closing|deadline|released|^start|^end)/i;
   const SKIP_KEY = /birth/i;

@@ -59,6 +59,9 @@ Found a site it misses? Open an issue with the link.
 
 ## Changelog
 
+**1.13**
+- Quarksup: also catch the job data when the page loads it with XMLHttpRequest (it does on most loads), so the dates now show.
+
 **1.12**
 - Added Quarksup job boards (candidate.quarksup.net). Quarksup's job data can't be fetched directly, so the script keeps a copy of what the page loads; to make that possible it now starts as the page begins loading (the box still appears once the page is ready).
 
