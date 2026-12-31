@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.10
+// @version      1.11
 // @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, Eightfold, UKG/UltiPro, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @exclude      *://*.linkedin.com/*
@@ -244,15 +244,17 @@
     }
   });
 
-  // UKG Pro / UltiPro Recruiting (recruiting.ultipro.com / .ca): job data is written into an inline script
+  // UKG Pro / UltiPro Recruiting (recruiting.ultipro.com / .ca, and company boards on *.rec.pro.ukg.net): job data is written into an inline script
   S.push(async rows => {
-    if (!/(^|\.)ultipro\.(com|ca)$/i.test(host) || !/OpportunityDetail/i.test(path)) return;
+    if (!/(^|\.)ultipro\.(com|ca)$|(^|\.)ukg\.net$/i.test(host) || !/OpportunityDetail/i.test(path)) return;
     const txt = [...document.scripts].map(x => x.textContent).filter(t => /PostedDate/.test(t)).join('\n');
     if (!txt) return;
     const grab = k => (txt.match(new RegExp('"' + k + '"\\s*:\\s*"([^"]+)"')) || [])[1];
     rows.title = rows.title || grab('Title');
     const o = {}; ['PostedDate', 'UpdatedDate'].forEach(k => { const v = grab(k); if (v) o[k] = v; });
     collect(o, 'UltiPro page data', rows);
+    const req = grab('RequisitionNumber');
+    if (req) rows.push({ source: 'UltiPro page data', field: 'Req ID', key: 'req', date: null, raw: req });
   });
 
   // schema.org JobPosting (Ashby, iCIMS, Manatal/careers-page.com, Taleo, SuccessFactors, Indeed...)
