@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.11
-// @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, Eightfold, UKG/UltiPro, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
+// @version      1.12
+// @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, Eightfold, UKG/UltiPro, Quarksup, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @exclude      *://*.linkedin.com/*
 // @exclude      *://linkedin.com/*
@@ -22,14 +22,30 @@
 // @downloadURL  https://raw.githubusercontent.com/kushariforyou/job-posting-dates/main/job-post-dates.user.js
 // @updateURL    https://raw.githubusercontent.com/kushariforyou/job-posting-dates/main/job-post-dates.user.js
 // @license      MIT
-// @run-at       document-idle
+// @run-at       document-start
 // ==/UserScript==
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.9 loaded on', location.href);
+  console.info('[Job dates] v1.12 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+  // Quarksup (candidate.quarksup.net) loads its job data with a signed request we can't repeat,
+  // so we keep a copy of its job-listings responses as the page receives them. This is why the
+  // script starts at document-start; everything else waits for the page to load as before.
+  const QUARKS = [];
+  if (/(^|\.)quarksup\.net$/i.test(location.hostname) && typeof W.fetch === 'function') {
+    const orig = W.fetch;
+    W.fetch = function (input, init) {
+      const p = orig.apply(this, arguments);
+      try {
+        const u = String((input && input.url) || input);
+        if (/\/recruitment\/public\/job-listings/i.test(u)) p.then(r => r.clone().json()).then(j => QUARKS.push(j)).catch(() => {});
+      } catch (e) {}
+      return p;
+    };
+  }
   const DATE_KEY = /(date|posted|publish|created|updated|modified|expir|valid|closing|deadline|released|^start|^end)/i;
   const SKIP_KEY = /birth/i;
 
@@ -257,6 +273,32 @@
     if (req) rows.push({ source: 'UltiPro page data', field: 'Req ID', key: 'req', date: null, raw: req });
   });
 
+  // Quarksup (candidate.quarksup.net/<company>/.../postings/<id>): dates from the job data the page loaded
+  S.push(async rows => {
+    const m = /(^|\.)quarksup\.net$/i.test(host) && path.match(/\/postings\/([A-Za-z0-9]+)/);
+    if (!m) return;
+    const id = m[1];
+    for (let i = 0; i < 10 && !QUARKS.length; i++) await new Promise(r => setTimeout(r, 300));
+    // Find the object in the response that belongs to this posting (the response can hold a whole list).
+    let hit = null;
+    const visit = (n, depth) => {
+      if (hit || !n || typeof n !== 'object' || depth > 6) return;
+      if (Array.isArray(n)) { n.forEach(x => visit(x, depth + 1)); return; }
+      if (Object.values(n).some(v => typeof v === 'string' && v === id)) { hit = n; return; }
+      Object.values(n).forEach(v => visit(v, depth + 1));
+    };
+    QUARKS.forEach(j => visit(j, 0));
+    if (!hit) return;
+    rows.title = rows.title || hit.title || hit.name || hit.jobTitle;
+    const before = rows.length;
+    collect(hit, 'Quarksup data', rows);
+    if (rows.length === before) {   // unfamiliar field names: fall back to any ISO date in the posting
+      for (const [k, v] of Object.entries(hit)) if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) rows.push({ source: 'Quarksup data', field: k, key: k, date: toDate(v), raw: v });
+    }
+    const ref = hit.reference || hit.ref || hit.requisitionNumber || hit.code;
+    if (ref && typeof ref !== 'object') rows.push({ source: 'Quarksup data', field: 'Reference', key: 'req', date: null, raw: String(ref) });
+  });
+
   // schema.org JobPosting (Ashby, iCIMS, Manatal/careers-page.com, Taleo, SuccessFactors, Indeed...)
   S.push(async rows => {
     const walk = n => Array.isArray(n) ? n.flatMap(walk) : n && typeof n === 'object' ? [n, ...walk(n['@graph'] || [])] : [];
@@ -283,7 +325,7 @@
 
   // ---------- which ATS is this? ----------
   const SOURCE_ATS = { 'Greenhouse API': 'Greenhouse', 'Lever API': 'Lever', 'Ashby API': 'Ashby', 'Workday CXS': 'Workday',
-    'BambooHR API': 'BambooHR', 'SmartRecruiters API': 'SmartRecruiters', 'Workable API': 'Workable', 'UltiPro page data': 'UKG Pro (UltiPro)', 'Gem API': 'Gem' };
+    'BambooHR API': 'BambooHR', 'SmartRecruiters API': 'SmartRecruiters', 'Workable API': 'Workable', 'UltiPro page data': 'UKG Pro (UltiPro)', 'Gem API': 'Gem', 'Quarksup data': 'Quarksup' };
   // For pages read from schema.org data or page text: recognise the system from the address, then the page's code.
   function detectATS() {
     const h = location.hostname, html = document.documentElement.innerHTML.slice(0, 600000);
@@ -297,7 +339,7 @@
       [/applytojob\.com$|jazzhr\.com$/, 'JazzHR'], [/pinpointhq\.com$/, 'Pinpoint'], [/trakstar\.com$/, 'Trakstar Hire'],
       [/paylocity\.com$/, 'Paylocity'], [/dayforcehcm\.com$/, 'Dayforce'], [/adp\.com$/, 'ADP'], [/rippling\.com$/, 'Rippling'],
       [/clearcompany\.com$/, 'ClearCompany'], [/careers-page\.com$/, 'Manatal'], [/eightfold\.ai$/, 'Eightfold'],
-      [/brassring\.com$/, 'BrassRing'], [/(^|\.)gem\.com$/, 'Gem'], [/csod\.com$/, 'Cornerstone'], [/hirebridge\.com$/, 'Hirebridge'],
+      [/brassring\.com$/, 'BrassRing'], [/(^|\.)gem\.com$/, 'Gem'], [/(^|\.)quarksup\.net$/, 'Quarksup'], [/csod\.com$/, 'Cornerstone'], [/hirebridge\.com$/, 'Hirebridge'],
     ];
     for (const [re, name] of byHost) if (re.test(h)) return name;
     const byCode = [
@@ -444,5 +486,6 @@
   function tick() { if (location.href !== last) { last = location.href; setTimeout(safeRun, 1200); } }
   // Tampermonkey menu > "Show job dates" forces a re-check on any page.
   if (typeof GM_registerMenuCommand === 'function') GM_registerMenuCommand('Show job dates', safeRun);
-  setInterval(tick, 1000); tick();
+  const start = () => { setInterval(tick, 1000); tick(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();

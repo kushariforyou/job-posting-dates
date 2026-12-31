@@ -15,6 +15,7 @@ This userscript reads that data and shows it in a small box at the bottom-left o
 | Phenom (many large employers) | Data built into the page | Posted, created, updated, recruiting approved, target hire, target close |
 | Eightfold (Netflix and other large employers) | The site's own job API | Created, updated, the ATS req ID |
 | UKG Pro / UltiPro Recruiting (incl. company boards on rec.pro.ukg.net) | Data built into the page | Posted, last updated (exact time), req ID |
+| Quarksup (candidate.quarksup.net) | Job data the page loads | Published / created / updated, reference |
 | Gem (jobs.gem.com) | Public job board API | First published, last updated, created, req ID |
 | BambooHR, SmartRecruiters, Workable | Their public APIs | Posted, released, created, updated |
 | Any other site (iCIMS, Manatal, Taleo, SuccessFactors…) | schema.org `JobPosting` data most job pages provide for Google | Posted, closes |
@@ -57,6 +58,9 @@ The script only reads job pages you open and the employer's own public job data.
 Found a site it misses? Open an issue with the link.
 
 ## Changelog
+
+**1.12**
+- Added Quarksup job boards (candidate.quarksup.net). Quarksup's job data can't be fetched directly, so the script keeps a copy of what the page loads; to make that possible it now starts as the page begins loading (the box still appears once the page is ready).
 
 **1.11**
 - UKG Pro job boards on the newer rec.pro.ukg.net addresses now show their posted and updated dates, plus the req ID.
