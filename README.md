@@ -59,6 +59,9 @@ Found a site it misses? Open an issue with the link.
 
 ## Changelog
 
+**1.15**
+- Quarksup: wait for the job listings (they arrive after the site's settings) instead of giving up after the first response.
+
 **1.14**
 - Quarksup: looser matching of the posting in the job data, and a console line describing what was caught (field names only) to help with fixes.
 

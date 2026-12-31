@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.14
+// @version      1.15
 // @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, Eightfold, UKG/UltiPro, Quarksup, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @exclude      *://*.linkedin.com/*
@@ -27,7 +27,7 @@
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.14 loaded on', location.href);
+  console.info('[Job dates] v1.15 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 
@@ -293,7 +293,6 @@
     const m = /(^|\.)quarksup\.net$/i.test(host) && path.match(/\/postings\/([A-Za-z0-9]+)/);
     if (!m) return;
     const id = m[1];
-    for (let i = 0; i < 10 && !QUARKS.length; i++) await new Promise(r => setTimeout(r, 300));
     // Find the object in the response that belongs to this posting (the response can hold a whole list).
     let hit = null;
     const lid = id.toLowerCase();
@@ -303,7 +302,12 @@
       if (Object.values(n).some(v => (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(lid))) { hit = n; return; }
       Object.values(n).forEach(v => visit(v, depth + 1));
     };
-    QUARKS.forEach(j => visit(j, 0));
+    // The listings arrive after the page's settings, sometimes several seconds in: wait for the one with this posting.
+    for (let i = 0; i < 40; i++) {
+      QUARKS.forEach(j => visit(j, 0));
+      if (hit) break;
+      await new Promise(r => setTimeout(r, 250));
+    }
     // If this posting isn't in the data by its id but only one posting came back, use that one.
     if (!hit) {
       const lists = QUARKS.map(j => Array.isArray(j) ? j : (j && (j.value || j.items || j.data || j.results))).filter(Array.isArray);
