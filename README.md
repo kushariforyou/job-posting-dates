@@ -15,7 +15,7 @@ This userscript reads that data and shows it in a small box at the bottom-left o
 | Phenom (many large employers) | Data built into the page | Posted, created, updated, recruiting approved, target hire, target close |
 | Eightfold (Netflix and other large employers) | The site's own job API | Created, updated, the ATS req ID |
 | UKG Pro / UltiPro Recruiting (incl. company boards on rec.pro.ukg.net) | Data built into the page | Posted, last updated (exact time), req ID |
-| Quarksup (candidate.quarksup.net) | Job data the page loads | Published, job start date, end date (if set) |
+| Quarksup (candidate.quarksup.net) | Job data the page loads | Published, job start date, posting end date (if set) |
 | Gem (jobs.gem.com) | Public job board API | First published, last updated, created, req ID |
 | BambooHR, SmartRecruiters, Workable | Their public APIs | Posted, released, created, updated |
 | Any other site (iCIMS, Manatal, Taleo, SuccessFactors…) | schema.org `JobPosting` data most job pages provide for Google | Posted, closes |
@@ -58,6 +58,9 @@ The script only reads job pages you open and the employer's own public job data.
 Found a site it misses? Open an issue with the link.
 
 ## Changelog
+
+**1.18**
+- Quarksup: the end date is the posting's closing date (seen on a live fixed-term job whose end date was days away while it was still open to applicants), so it's labelled "Posting ends".
 
 **1.17**
 - Quarksup: label the end date simply "End date", since it isn't clear whether it is the posting's or the role's.

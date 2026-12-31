@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.17
+// @version      1.18
 // @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, Eightfold, UKG/UltiPro, Quarksup, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @exclude      *://*.linkedin.com/*
@@ -27,7 +27,7 @@
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.17 loaded on', location.href);
+  console.info('[Job dates] v1.18 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 
@@ -322,7 +322,7 @@
     // Quarksup stores calendar days as local midnight in the employer's timezone (e.g. 2026-12-30T23:00Z for 31 Dec in Paris):
     // show them as days, not times.
     const asDay = v => { const d = new Date(v); if (isNaN(d)) return v; if (d.getUTCHours() >= 12) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
-    const Q = { publishDate: 'Published', beginDate: 'Job start date', endDate: 'End date' };
+    const Q = { publishDate: 'Published', beginDate: 'Job start date', endDate: 'Posting ends' };
     for (const [k, label] of Object.entries(Q)) if (hit[k]) { const raw = asDay(hit[k]); rows.push({ source: 'Quarksup data', field: label, key: k, date: toDate(raw), raw }); }
     if (rows.length === before) collect(hit, 'Quarksup data', rows);
     if (rows.length === before) {   // unfamiliar field names: fall back to any ISO date in the posting
