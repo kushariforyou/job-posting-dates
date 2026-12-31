@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.13
+// @version      1.14
 // @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, Eightfold, UKG/UltiPro, Quarksup, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @exclude      *://*.linkedin.com/*
@@ -27,7 +27,7 @@
 
 (function () {
   'use strict';
-  console.info('[Job dates] v1.13 loaded on', location.href);
+  console.info('[Job dates] v1.14 loaded on', location.href);
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 
@@ -296,13 +296,22 @@
     for (let i = 0; i < 10 && !QUARKS.length; i++) await new Promise(r => setTimeout(r, 300));
     // Find the object in the response that belongs to this posting (the response can hold a whole list).
     let hit = null;
+    const lid = id.toLowerCase();
     const visit = (n, depth) => {
-      if (hit || !n || typeof n !== 'object' || depth > 6) return;
+      if (hit || !n || typeof n !== 'object' || depth > 8) return;
       if (Array.isArray(n)) { n.forEach(x => visit(x, depth + 1)); return; }
-      if (Object.values(n).some(v => typeof v === 'string' && v === id)) { hit = n; return; }
+      if (Object.values(n).some(v => (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(lid))) { hit = n; return; }
       Object.values(n).forEach(v => visit(v, depth + 1));
     };
     QUARKS.forEach(j => visit(j, 0));
+    // If this posting isn't in the data by its id but only one posting came back, use that one.
+    if (!hit) {
+      const lists = QUARKS.map(j => Array.isArray(j) ? j : (j && (j.value || j.items || j.data || j.results))).filter(Array.isArray);
+      const all = lists.flat().filter(x => x && typeof x === 'object');
+      if (all.length === 1) hit = all[0];
+    }
+    const shape = j => Array.isArray(j) ? `array(${j.length}) of {${Object.keys(j[0] || {}).join(',')}}` : `{${Object.keys(j || {}).join(',')}}`;
+    console.info('[Job dates] Quarksup: caught', QUARKS.length, 'response(s):', QUARKS.map(shape).join(' ; '), hit ? '| posting fields: ' + Object.keys(hit).join(',') : '| this posting not found');
     if (!hit) return;
     rows.title = rows.title || hit.title || hit.name || hit.jobTitle;
     const before = rows.length;

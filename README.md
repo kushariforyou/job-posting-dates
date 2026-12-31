@@ -59,6 +59,9 @@ Found a site it misses? Open an issue with the link.
 
 ## Changelog
 
+**1.14**
+- Quarksup: looser matching of the posting in the job data, and a console line describing what was caught (field names only) to help with fixes.
+
 **1.13**
 - Quarksup: also catch the job data when the page loads it with XMLHttpRequest (it does on most loads), so the dates now show.
 
