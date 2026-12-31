@@ -15,6 +15,7 @@ This userscript reads that data and shows it in a small box at the bottom-left o
 | Phenom (many large employers) | Data built into the page | Posted, created, updated, recruiting approved, target hire, target close |
 | Eightfold (Netflix and other large employers) | The site's own job API | Created, updated, the ATS req ID |
 | UKG Pro / UltiPro Recruiting | Data built into the page | Posted, last updated (exact time) |
+| Gem (jobs.gem.com) | Public job board API | First published, last updated, created, req ID |
 | BambooHR, SmartRecruiters, Workable | Their public APIs | Posted, released, created, updated |
 | Any other site (iCIMS, Manatal, Taleo, SuccessFactors…) | schema.org `JobPosting` data most job pages provide for Google | Posted, closes |
 | Anything else | Text on the page like "Date posted", "Apply by", "Closing date" | Whatever it finds |
@@ -56,6 +57,9 @@ The script only reads job pages you open and the employer's own public job data.
 Found a site it misses? Open an issue with the link.
 
 ## Changelog
+
+**1.10**
+- Added Gem job boards (jobs.gem.com): first published, last updated and created dates from Gem's public job API, plus the req ID.
 
 **1.9**
 - Added Eightfold careers sites (created and updated dates, and the ATS req ID).

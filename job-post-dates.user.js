@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Job Posting Dates
 // @namespace    https://github.com/kushariforyou
-// @version      1.9
+// @version      1.10
 // @description  Shows when a job was posted, edited and closes, pulled from the ATS's own data (Greenhouse, Lever, Ashby, Workday, Phenom, Eightfold, UKG/UltiPro, BambooHR, SmartRecruiters, Workable, iCIMS, plus any site with schema.org JobPosting data).
 // @match        *://*/*
 // @exclude      *://*.linkedin.com/*
@@ -16,6 +16,7 @@
 // @connect      api.eu.lever.co
 // @connect      api.ashbyhq.com
 // @connect      api.smartrecruiters.com
+// @connect      api.gem.com
 // @homepageURL  https://github.com/kushariforyou/job-posting-dates
 // @supportURL   https://github.com/kushariforyou/job-posting-dates/issues
 // @downloadURL  https://raw.githubusercontent.com/kushariforyou/job-posting-dates/main/job-post-dates.user.js
@@ -180,6 +181,18 @@
     if (j) { rows.title = rows.title || j.name; collect({ releasedDate: j.releasedDate, createdOn: j.createdOn, updatedOn: j.updatedOn }, 'SmartRecruiters API', rows); }
   });
 
+  // Gem job boards (jobs.gem.com/<board>/<post id>): Gem's public job-board API
+  S.push(async rows => {
+    const m = /(^|\.)gem\.com$/.test(host) && path.match(/^\/([^/]+)\/([A-Za-z0-9_-]{16,})/);
+    if (!m) return;
+    const j = await getJSON(`https://api.gem.com/job_board/v0/${m[1]}/job_posts/${m[2]}`);
+    if (j) {
+      rows.title = rows.title || j.title;
+      collect({ first_published: j.first_published_at, updated_at: j.updated_at, created_at: j.created_at }, 'Gem API', rows);
+      if (j.requisition_id) rows.push({ source: 'Gem API', field: 'Req ID', key: 'req', date: null, raw: j.requisition_id });
+    }
+  });
+
   // Workable
   S.push(async rows => {
     const m = host === 'apply.workable.com' && path.match(/^\/([^/]+)\/j\/([A-Z0-9]+)/i);
@@ -268,7 +281,7 @@
 
   // ---------- which ATS is this? ----------
   const SOURCE_ATS = { 'Greenhouse API': 'Greenhouse', 'Lever API': 'Lever', 'Ashby API': 'Ashby', 'Workday CXS': 'Workday',
-    'BambooHR API': 'BambooHR', 'SmartRecruiters API': 'SmartRecruiters', 'Workable API': 'Workable', 'UltiPro page data': 'UKG Pro (UltiPro)' };
+    'BambooHR API': 'BambooHR', 'SmartRecruiters API': 'SmartRecruiters', 'Workable API': 'Workable', 'UltiPro page data': 'UKG Pro (UltiPro)', 'Gem API': 'Gem' };
   // For pages read from schema.org data or page text: recognise the system from the address, then the page's code.
   function detectATS() {
     const h = location.hostname, html = document.documentElement.innerHTML.slice(0, 600000);
@@ -282,7 +295,7 @@
       [/applytojob\.com$|jazzhr\.com$/, 'JazzHR'], [/pinpointhq\.com$/, 'Pinpoint'], [/trakstar\.com$/, 'Trakstar Hire'],
       [/paylocity\.com$/, 'Paylocity'], [/dayforcehcm\.com$/, 'Dayforce'], [/adp\.com$/, 'ADP'], [/rippling\.com$/, 'Rippling'],
       [/clearcompany\.com$/, 'ClearCompany'], [/careers-page\.com$/, 'Manatal'], [/eightfold\.ai$/, 'Eightfold'],
-      [/brassring\.com$/, 'BrassRing'], [/csod\.com$/, 'Cornerstone'], [/hirebridge\.com$/, 'Hirebridge'],
+      [/brassring\.com$/, 'BrassRing'], [/(^|\.)gem\.com$/, 'Gem'], [/csod\.com$/, 'Cornerstone'], [/hirebridge\.com$/, 'Hirebridge'],
     ];
     for (const [re, name] of byHost) if (re.test(h)) return name;
     const byCode = [
